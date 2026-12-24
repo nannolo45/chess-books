@@ -1,0 +1,11 @@
+android/.gradle/
+android/.kotlin/
+android/build/
+android/*/build/
+android/local.properties
+node_modules/
+__pycache__/
+*.apk
+# never commit the signing key
+*.jks
+ANDROID_KEYSTORE_*
