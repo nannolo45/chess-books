@@ -1,5 +1,7 @@
 package app.chessbooks
 
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Intent
 import android.content.res.Configuration
@@ -55,6 +57,8 @@ class MainActivity : ComponentActivity() {
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) { folder.choose(tree); js("window.chessFolder && chessFolder()") }
     }
+
+    private val reopenPage = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { update() }
 
     override fun onCreate(state: Bundle?) {
         val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -166,6 +170,22 @@ class MainActivity : ComponentActivity() {
         js("window.chessUpdate && chessUpdate($o)")
     }
 
+    private fun update() { lifecycleScope.launch { offered?.let { Updater.update(this@MainActivity, it) } } }
+
+    /** Once, before the first update: Android closes an app to update it, and only lets it open itself again with this switch. */
+    private fun askToReopen() {
+        AlertDialog.Builder(this)
+            .setTitle("Open again after updates?")
+            .setMessage("Android closes Chess Books to update it. To let it open again by itself, choose Chess Books on the next screen " +
+                "and turn on \u201cAllow display over other apps\u201d, then come back. It is used for nothing else.")
+            .setPositiveButton("Continue") { _, _ ->
+                Updater.askedToReopen(this)
+                try { reopenPage.launch(Updater.reopenPage(this)) } catch (e: ActivityNotFoundException) { update() }
+            }
+            .setNegativeButton("Not now") { _, _ -> Updater.askedToReopen(this); update() }
+            .show()
+    }
+
     /** Called by the page (js/host.js and js/app.js), on a background thread. */
     private inner class Host {
         @JavascriptInterface
@@ -207,11 +227,7 @@ class MainActivity : ComponentActivity() {
         fun updateState() { lifecycleScope.launch { if (Updater.state.value == Updater.State.Idle) Updater.check(); tell(Updater.state.value) } }
 
         @JavascriptInterface
-        fun install() {
-            lifecycleScope.launch {
-                offered?.let { Updater.update(this@MainActivity, it) }
-            }
-        }
+        fun install() = runOnUiThread { if (Updater.shouldAskToReopen(this@MainActivity)) askToReopen() else update() }
 
         @JavascriptInterface
         fun share() = runOnUiThread {

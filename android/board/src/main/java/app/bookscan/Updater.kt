@@ -150,10 +150,15 @@ object Updater {
     fun canReopen(context: Context) =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || AndroidSettings.canDrawOverlays(context)
 
-    fun askToAllowReopen(context: Context) {
-        val page = Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-        context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+    /** Whether to ask for that now: once, and not while Android still has to allow installing at all. */
+    fun shouldAskToReopen(context: Context) =
+        !canReopen(context) && !prefs(context).getBoolean("askedToReopen", false) && context.packageManager.canRequestPackageInstalls()
+
+    fun askedToReopen(context: Context) = prefs(context).edit().putBoolean("askedToReopen", true).apply()
+
+    /** Android's page with the switch. From Android 11 on it is the list of all apps. */
+    fun reopenPage(context: Context) =
+        Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
 
     private fun prefs(context: Context) = context.getSharedPreferences("updater", Context.MODE_PRIVATE)
 

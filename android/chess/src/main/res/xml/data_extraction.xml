@@ -3,5 +3,6 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="nas.xml" />
+        <exclude domain="sharedpref" path="updater.xml" />
     </cloud-backup>
 </data-extraction-rules>

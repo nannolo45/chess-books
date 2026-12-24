@@ -4,6 +4,8 @@
     <!-- To look for and download updates of the app itself, and for the reader's own server if one is connected. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Only to open itself again after an update: since Android 10 an app may not do that without it. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:name=".ChessBooksApp"
@@ -60,5 +62,10 @@
         </provider>
 
         <receiver android:name="app.bookscan.UpdateReceiver" android:exported="false" />
+        <receiver android:name="app.bookscan.ReplacedReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

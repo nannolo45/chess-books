@@ -133,7 +133,8 @@ figure .row{gap:6px}
 .feedback.no{background:color-mix(in srgb,var(--bad) 14%,var(--bg));}
 .feedback blockquote{margin:8px 0 0;font-family:"Source Serif 4",Georgia,serif;font-style:italic}
 .exList{display:flex;flex-direction:column;gap:4px;max-height:340px;overflow:auto}
-.exList button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:6px 10px;cursor:pointer;min-height:40px;font-size:14px}
+.exList button{flex:none;display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:6px 10px;cursor:pointer;min-height:40px;font-size:14px;line-height:1.35}
+.exList button>span:last-child{min-width:0;overflow-wrap:anywhere}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--line);flex:none}
 .dot.ok{background:var(--good)}.dot.no{background:var(--bad)}
 .score{font-variant-numeric:tabular-nums;font-size:28px;font-weight:700}
