@@ -38,6 +38,25 @@ export function normalize(s, custom = {}) {
   return out;
 }
 
+// Piece symbols of some chess fonts ("¤xe5" in Quality Chess books)
+export const FONT_PIECES = { '¢': 'K', '£': 'Q', '¤': 'N', '¥': 'B', '¦': 'R' };
+
+// The usual misprints and font quirks of printed moves, read as plain notation. Only for finding moves, never for
+// showing: "Bal" would become "Ba1". Every change keeps the length, so places in the text stay the same.
+// The rules come from FolioChess, src/chess/notation.ts (https://github.com/lbadessi/foliochess-org, GPL-3.0-or-later).
+const MOVE_NEXT = '(?:[KQRBN]?[a-h]x?[a-h]?[1-8]|O-O)', LETTER = 'A-Za-z\u00C0-\u024F';
+const QUIRKS = [
+  [/[¢£¤¥¦](?=[a-h]?[1-8]?x?[a-h][1-8])|(?<=[a-h][18]=)[£¤¥¦]/g, c => FONT_PIECES[c]],
+  [/(?<=[KQRBNx][a-h])l(?![a-z])/g, '1'],                                             // Rel: Re1
+  [new RegExp(`(?<![${LETTER}])O(?=x?[a-h][1-8](?![a-z0-9]))`, 'g'), 'Q'],            // Oc2: Qc2
+  [new RegExp(`(?<=^\\s*)I(?=\\.\\s?${MOVE_NEXT})`, 'g'), '1'],                       // I.d4 at the start: 1.d4
+  [new RegExp(`(?<![${LETTER}\\d])l(?=(?:\\.{2,3})\\s?${MOVE_NEXT})`, 'g'), '1'],       // l...c6: 1...c6
+  [new RegExp(`(?<![${LETTER}\\d])[kqrn](?=[a-h]?[1-8]?x?[a-h][1-8](?![a-z0-9]))`, 'g'), c => c.toUpperCase()],   // kd8
+  [/(?<=[QRBN]x?|(?<![A-Za-z])[a-h]x)t(?=[1-8](?![a-z0-9]))/g, 'f'],                  // gxt5: gxf5
+  [new RegExp(`(?<=(?<![${LETTER}])(?:[KQRBN][a-h]?[1-8]?|[a-h]))[X×](?=[a-h][1-8](?![a-z0-9]))`, 'g'), 'x']        // BXc6
+];
+export function cleanMoves(s) { for (const [re, to] of QUIRKS) s = s.replace(re, to); return s; }
+
 // ---------- NAGs ----------
 const NAG = { '!': 1, '?': 2, '!!': 3, '??': 4, '!?': 5, '?!': 6, '□': 7, '=': 10, '∞': 13, '⩲': 14, '+=': 14, '⩱': 15, '=+': 15, '±': 16, '+/-': 16, '∓': 17, '-/+': 17, '+-': 18, '-+': 19, 'N': 146, '→': 40, '↑': 36, '⇆': 132, '△': 140, 'Δ': 140 };
 export const NAG_TEXT = { 1: '!', 2: '?', 3: '!!', 4: '??', 5: '!?', 6: '?!', 7: '□', 10: '=', 13: '∞', 14: '⩲', 15: '⩱', 16: '±', 17: '∓', 18: '+−', 19: '−+', 36: '↑', 40: '→', 132: '⇆', 140: '△', 146: 'N' };
@@ -267,10 +286,12 @@ function nearNode(g, ctx, placement) {
 // Exercise books print the diagrams first and the solutions pages later: a number joins them.
 const labelOf = s => { const m = String(s || '').match(/(?<![\w.])(\d{1,4})\s*[).:\]]*\s*(?:[-–—]\s*)?$/); return m ? +m[1] : null; };
 
-// Main entry point.
+// Main entry point. opts.clean: also read misprinted moves (cleanMoves). Books added before that was there stay as they
+// were: other moves would get other numbers, and the reader's progress hangs on those.
 export function parseBook(blocks, opts = {}) {
   NID = 0;
   const pieces = (LANGS[opts.lang] || LANGS.en).p;
+  const read = opts.clean ? s => tokenize(cleanMoves(s), pieces) : s => tokenize(s, pieces);
   const overrides = opts.overrides || {};
   const book = { games: [], links: [], unlinked: 0, linked: 0, chapters: [] };
   const hasBold = blocks.some(b => b.bold && b.bold.length && /\d\.\s?[KQRBNa-hO]/.test(b.bold.map(([s, e]) => b.text.slice(s, e)).join(' ')));
@@ -294,7 +315,7 @@ export function parseBook(blocks, opts = {}) {
       lastTitle = b.text.trim().slice(0, 120);
       pending = { reset: true, fen: null, title: lastTitle };
       // "A) 7.Be3" or "1.e4 e5 2.f4": a heading can hold the moves of its line
-      if (!tokenize(b.text, pieces).some(r => r.k === 'run')) continue;
+      if (!read(b.text).some(r => r.k === 'run')) continue;
     }
     if (b.t === 'img' || b.t === 'diagram') {
       if (fenHere) {
@@ -315,7 +336,7 @@ export function parseBook(blocks, opts = {}) {
       lastTitle = pending.title;
       // fall through: a header line may contain the first moves too
     }
-    const items = tokenize(text, pieces);
+    const items = read(text);
     const before = blocks[bi - 1], shown = waiting[waiting.length - 1];
     if (shown && shown.block === bi - 1 && before?.t === 'diagram' && text.length < 60 && !items.some(r => r.k === 'run')) {
       const n = labelOf(text); // the number printed under the diagram

@@ -1,5 +1,6 @@
 // The repertoires on screen: their list in the library, the board to walk through and extend one, and the dialog that
 // adds moves from a book. The data itself is in repertoire.js.
+import { askPromotion } from './promote.js';
 import { Chessground } from '../lib/chessground.js';
 import { Chess } from '../lib/chess.js';
 import { START, posKey, tryMove, plyOfFen, NAG_TEXT, nextOf } from './parser.js';
@@ -189,9 +190,13 @@ export class RepView {
     this.render();
   }
   legal(fen) { return new Chess(fen).moves({ verbose: true }); }
-  played(from, to) {
-    if (this.train) return this.train.played(from, to);
-    let m; try { const x = new Chess(this.fen).move({ from, to, promotion: 'q' }); m = tryMove(this.fen, x.san); } catch { return this.render(); }
+  async played(from, to) {
+    const { train, rep } = this, at = () => this.train ? this.train.board().fen : this.fen, fen = at();
+    const piece = await askPromotion(this.c.$('#repBoard'), fen, from, to, this.orient);
+    if (this.rep !== rep || this.train !== train || at() !== fen) return;
+    if (piece === null) return this.render();
+    if (train) return train.played(from, to, piece);
+    let m; try { const x = new Chess(fen).move({ from, to, promotion: piece }); m = tryMove(this.fen, x.san); } catch { return this.render(); }
     if (this.pos?.moves[m.san]) return this.step(m.san);
     if (this.extra) { this.extra = null; return this.render(); }       // first decide about the move before it
     this.extra = m;

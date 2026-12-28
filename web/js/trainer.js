@@ -1,5 +1,6 @@
 // Training built from the book: exercises, guess-the-move, and line drills.
 import { Chess } from '../lib/chess.js';
+import { askPromotion } from './promote.js';
 import { bookKids, bookNext, bookLine, sideLines, pathTo, NAG_TEXT } from './parser.js';
 
 const DAY = 86400000;
@@ -181,8 +182,11 @@ export class Trainer {
 
   async onMove(orig, dest) {
     const a = this.active; if (!a) return;
-    const c = new Chess(a.type === 'ex' ? a.cur : a.node.fen);
-    let m; try { m = c.move({ from: orig, to: dest, promotion: 'q' }); } catch { return this.restore(); }
+    const at = () => a.type === 'ex' ? a.cur : a.node.fen, fen = at();
+    const piece = await askPromotion($('#board'), fen, orig, dest, this.S.orient);
+    if (this.active !== a || at() !== fen) return;
+    const c = new Chess(fen);
+    let m; try { if (piece === null) throw 0; m = c.move({ from: orig, to: dest, promotion: piece }); } catch { return this.restore(); }
     if (a.type === 'ex') return this.exMove(m);
     if (a.type === 'guess') return this.guessMove(m);
     return this.drillMove(m);

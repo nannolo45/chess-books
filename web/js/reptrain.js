@@ -37,18 +37,20 @@ export class RepTrainer {
   }
   move() { const s = this.step; this.last = tryMove(s.fen, s.san); this.fen = s.after; this.passed = s; this.i++; }
 
-  played(from, to) {
+  // piece: what a pawn was promoted to, if it was
+  played(from, to, piece) {
     const s = this.step; if (!s || this.mode === 'auto') return this.v.render();
     const good = tryMove(s.fen, s.san), stage = this.want.get(s.id);
-    if (good.from === from && good.to === to) {
+    const same = (m, san) => m && m.from === from && m.to === to && (!piece || san.includes('=' + piece.toUpperCase()));
+    if (same(good, s.san)) {
       if (this.mode === 'show') { this.want.delete(s.id); this.want.set(s.id, 'learn'); }     // asked for later on
       else if (this.mode === 'ask') { if (stage !== 'again') { this.right++; this.note(s, true); } this.want.delete(s.id); }
       this.move(); return this.go();
     }
     if (this.mode === 'ask') {
-      const p = this.rep.pos[s.key], other = Object.keys(p.moves).find(san => { const m = san !== s.san && tryMove(s.fen, san); return m && m.from === from && m.to === to; });
+      const p = this.rep.pos[s.key], other = Object.keys(p.moves).find(san => san !== s.san && same(tryMove(s.fen, san), san));
       if (other) { this.msg = `${other} is in your books too, but you chose another move here. Try again.`; return this.v.render(); }
-      let san = ''; for (const x of this.v.legal(s.fen)) if (x.from === from && x.to === to) san = x.san;
+      let san = ''; for (const x of this.v.legal(s.fen)) if (same(x, x.san)) san = x.san;
       return this.miss(san);
     }
     this.v.render();

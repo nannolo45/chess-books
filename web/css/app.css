@@ -55,6 +55,11 @@ body.drag::after{content:"Drop your PGN, EPUB or PDF";position:fixed;inset:12px;
 .boardRow{display:flex;gap:8px}
 .boardBox{flex:1;max-width:min(100%,calc(100vh - 230px));}
 #board,.theBoard{width:100%;aspect-ratio:1}
+.boardBox{position:relative}
+/* the piece a pawn becomes: over the board, which waits under it */
+.promo.cg-wrap{position:absolute;z-index:12;background:rgb(0 0 0 / .35)}
+.promo button{position:absolute;width:12.5%;height:12.5%;padding:0;border:0;border-radius:50%;background:#f4f1ec;box-shadow:0 1px 5px rgb(0 0 0 / .5);cursor:pointer}
+.promo.cg-wrap piece{width:100%;height:100%}
 .evalBar{width:18px;border-radius:4px;background:#2b2724;position:relative;overflow:hidden;flex:none}
 #evalFill{position:absolute;left:0;right:0;bottom:0;background:#f4f1ec;transition:height .3s}
 #evalNum{position:absolute;left:0;right:0;top:4px;font-size:10px;text-align:center;color:#ddd;writing-mode:vertical-rl;margin:auto}

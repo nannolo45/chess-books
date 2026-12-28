@@ -37,4 +37,11 @@ release, where installed apps look for updates. It needs the repository secrets 
 
 ## Licences
 
-The libraries' licences are in `web/licenses`. chessground and Stockfish are GPL-3.0.
+Chess Books is free software under the GNU General Public License, version 3 or (at your option) any later version: see
+[LICENSE](LICENSE). It comes without any warranty. Whoever passes on a changed version has to offer its source code too.
+
+The libraries keep their own licences, which are in `web/licenses`. chessground and Stockfish are GPL-3.0.
+
+Choosing the piece for a promoted pawn (`web/js/promote.js`) and the rules for misprinted moves (`cleanMoves` in
+`web/js/parser.js`) come from [FolioChess](https://github.com/lbadessi/foliochess-org), GPL-3.0-or-later, changed for
+this app in December 2026.
