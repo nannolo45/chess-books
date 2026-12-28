@@ -1,6 +1,6 @@
 import { Chessground } from '../lib/chessground.js';
 import { Chess } from '../lib/chess.js';
-import { parseBook, makeExercises, mainline, nextOf, pathTo, posKey, NAG_TEXT, bookToPgn, gameToPgn, LANGS, START } from './parser.js';
+import { parseBook, makeExercises, mainline, nextOf, pathTo, posKey, NAG_TEXT, FONT_PIECES, bookToPgn, gameToPgn, LANGS, START } from './parser.js';
 import { readEpub, readPdf, suspectFigurines, fenInText } from './extract.js';
 import { Engine } from './engine.js';
 import { Analysis } from './analysis.js';
@@ -10,6 +10,7 @@ import { Trainer } from './trainer.js';
 import { platform } from './platform.js';
 import * as notes from './notes.js';
 import { Composer } from './composer.js';
+import { askPromotion, cancelChoice } from './promote.js';
 import { exportLibrary, importLibrary, isLibrary } from './library.js';
 import { openZip } from './zip.js';
 import { openLesson, moveProgress } from './lesson.js';
@@ -67,11 +68,13 @@ function lastOf(n) {
   if (!n.ft) { try { const c = new Chess(n.parent.fen); const m = c.move(n.san); n.ft = [m.from, m.to]; } catch { n.ft = []; } }
   return n.ft.length ? n.ft : undefined;
 }
-function onBoardMove(orig, dest) {
+async function onBoardMove(orig, dest) {
   if (S.tab === 'train' && trainer.active) { trainer.onMove(orig, dest); return; }
-  if (!S.node) return;
-  const c = new Chess(S.node.fen);
-  let m; try { m = c.move({ from: orig, to: dest, promotion: 'q' }); } catch { setBoard(S.node.fen, { last: lastOf(S.node) }); return; }
+  const node = S.node; if (!node) return;
+  const piece = await askPromotion($('#board'), node.fen, orig, dest, S.orient);
+  if (S.node !== node || (S.tab === 'train' && trainer.active)) return;       // went elsewhere meanwhile
+  const c = new Chess(node.fen);
+  let m; try { if (piece === null) throw 0; m = c.move({ from: orig, to: dest, promotion: piece }); } catch { setBoard(S.node.fen, { last: lastOf(S.node) }); return; }
   playMove(m.san);
 }
 // Played on the board, or tapped in a line of the engine
@@ -308,6 +311,7 @@ $('#homeBtn').onclick = () => showView('library');
 // The phone's Back button: true if there was something to go back from in here
 self.bookscanBack = () => {
   if (closeHelp()) return true;
+  if (cancelChoice()) return true;
   if (!$('#overlay').hidden) { if ($('#overlay').dataset.closable) closeDialog(); return true; }
   if (picked) { picked = null; renderShelf(true); return true; }
   if (composer.open) { composer.close(); return true; }
@@ -335,12 +339,13 @@ async function importFile(file) {
     prog(1, 'Finding the moves…');
     await new Promise(r => setTimeout(r, 30));
     const lang = detectLang(res.blocks);
-    const rec = { id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: res.title, author: res.author, kind, blocks: res.blocks, pdfData: res.pdfData, settings: { lang, custom: {}, overrides: {} }, added: Date.now() };
+    // symbols of a known chess font start with their usual piece; Book settings can change them
+    const sus = suspectFigurines(res.blocks), custom = Object.fromEntries(sus.filter(([c]) => FONT_PIECES[c]).map(([c]) => [c, FONT_PIECES[c]]));
+    const rec = { id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: res.title, author: res.author, kind, blocks: res.blocks, pdfData: res.pdfData, settings: { lang, custom, overrides: {}, clean: true }, added: Date.now() };
     await saveRec(rec);
     closeDialog();
     await openBook(rec.id, rec);
-    const sus = suspectFigurines(res.blocks);
-    if (sus.length) { toast('Some piece symbols in this book use a special font. Map them in Book settings.', 6000); }
+    if (sus.some(([c]) => !custom[c])) { toast('Some piece symbols in this book use a special font. Map them in Book settings.', 6000); }
   } catch (err) {
     console.error(err);
     openDialog(`<h2>Could not open ${esc(file.name)}</h2><p>${esc(err.message || err)}</p><p class="muted">Scanned PDFs (pictures of pages, without a text layer) can't be read yet.</p><div class="row"><button class="btn" data-close type="button">Close</button></div>`);
@@ -431,7 +436,7 @@ function detectLang(blocks) {
   const sample = blocks.slice(0, 1500);
   let best = 'en', bestN = -1;
   for (const k of Object.keys(LANGS)) {
-    let n = 0; try { n = parseBook(sample, { lang: k }).linked; } catch { }
+    let n = 0; try { n = parseBook(sample, { lang: k, clean: true }).linked; } catch { }
     if (n > bestN * 1.15) { best = k; bestN = n; }
   }
   return best;
@@ -454,7 +459,7 @@ function applyCustom(blocks, custom) {
 function parse(rec) {
   if (rec.kind === 'pgn') { const r = readPgn(rec.pgn, rec.title, { tidy: rec.tidy }); rec.blocks = r.blocks; return r.book; }
   const blocks = applyCustom(rec.blocks, rec.settings.custom);
-  return parseBook(blocks, { lang: rec.settings.lang, overrides: rec.settings.overrides, title: rec.title });
+  return parseBook(blocks, { lang: rec.settings.lang, overrides: rec.settings.overrides, clean: rec.settings.clean, title: rec.title });
 }
 
 $('#fileIn').addEventListener('change', async e => { for (const f of e.target.files) await importFile(f); e.target.value = ''; });
@@ -651,7 +656,7 @@ $('#pasteBtn').onclick = () => {
     const text = $('#pText').value; if (!text.trim()) return;
     if (looksLikePgn(text)) return importPgn(text, $('#pTitle').value.trim() || 'Pasted games');
     const blocks = textToBlocks(text);
-    const rec = { id: 'b' + Date.now().toString(36), title: $('#pTitle').value.trim() || 'Pasted text', author: '', kind: 'text', blocks, settings: { lang: detectLang(blocks), custom: {}, overrides: {} }, added: Date.now() };
+    const rec = { id: 'b' + Date.now().toString(36), title: $('#pTitle').value.trim() || 'Pasted text', author: '', kind: 'text', blocks, settings: { lang: detectLang(blocks), custom: {}, overrides: {}, clean: true }, added: Date.now() };
     await saveRec(rec); closeDialog(); openBook(rec.id, rec);
   };
 };
@@ -1179,7 +1184,7 @@ $('#settingsBtn').onclick = () => {
     r.title = $('#sTitle').value.trim() || r.title; r.settings.lang = $('#sLang').value;
     const custom = {};
     document.querySelectorAll('.figmap select').forEach(s => { const ch = sus[+s.dataset.ch][0]; const j = +s.value; if (j > 0) custom[ch] = opts[j][0]; });
-    r.settings.custom = custom;
+    r.settings.custom = custom; r.settings.clean = true;
     $('#bookTitle').textContent = r.title;
     closeDialog(); await reparse(); toast('Book re-read with the new settings');
   };

@@ -1,7 +1,7 @@
 // Parser tests: run with `node --test tests/unit` (no browser needed).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBook, tokenize, normalize, bookToPgn, makeExercises, mainline } from '../web/js/parser.js';
+import { parseBook, tokenize, normalize, cleanMoves, bookToPgn, makeExercises, mainline } from '../web/js/parser.js';
 import { SAMPLE, textToBlocks } from '../web/js/sample.js';
 
 const P = (text, bold = []) => ({ t: 'p', text: normalize(text), bold });
@@ -81,4 +81,22 @@ test('the built-in sample parses fully and exports PGN', () => {
   assert.ok(makeExercises(book).length >= 8);
   const pgn = bookToPgn(book, 'Sample');
   assert.match(pgn, /16\. Qb8\+ \$3 Nxb8 17\. Rd8#/);
+});
+
+test('misprinted moves are read, and the text stays as printed', () => {
+  const line = (text, clean = true) => sans(mainline(parseBook([P(text)], { clean }).games[0]));
+  const ruy = 'e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6';
+  assert.equal(line('1.e4 e5 2.¤f3 ¤c6 3.¥b5 a6 4.¥xc6 dxc6'), ruy);
+  assert.equal(line('1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.BXc6 dXc6'), ruy);
+  assert.equal(line('I.e4 e5 2.nf3 nc6 3.Bb5 a6 4.B×c6 d×c6'), ruy);
+  assert.equal(line('1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.Ba4 Nf6 5.O-O Be7 6.Rel b5'), 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5');
+  assert.equal(line('1.d4 d5 2.c4 e6 3.Oa4+ c6'), 'd4 d5 c4 e6 Qa4+ c6');
+  assert.equal(line('1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.BXc6 dXc6', false), 'e4 e5 Nf3 Nc6 Bb5 a6');   // a book from before
+  const book = parseBook([P('1.e4 e5 2.¤f3 Played by Bal in Oslo, for £5.')], { clean: true });
+  assert.equal(book.games[0].nodes.at(-1).comment, 'Played by Bal in Oslo, for £5.');
+});
+
+test('cleaning keeps every place in the text', () => {
+  for (const s of ['4.BXc6 dXc6 5.Rel', 'l...c6 and I.d4', 'gxt5 £xb7 O-O 3.Oa4+', 'The king on e4, 0-0-0, bxc3, a8=£']) assert.equal(cleanMoves(s).length, s.length);
+  for (const s of ['O-O Nf6', 'bxc3 axb5', 'e4 e5 exd5 O-O-O', '1-0']) assert.equal(cleanMoves(s), s);
 });
